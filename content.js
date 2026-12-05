@@ -1,6 +1,3 @@
-// Moodle Quiz → Prompt AI
-// Content script per mod/quiz/review.php e mod/quiz/attempt.php.
-// Usa solo richieste GET: non invia mai form e non modifica le risposte.
 (() => {
   "use strict";
 
@@ -11,12 +8,6 @@
   const IS_ATTEMPT = /\/mod\/quiz\/attempt\.php/i.test(location.pathname);
   if (!IS_REVIEW && !IS_ATTEMPT) return;
 
-  // ---------------------------------------------------------------------------
-  // Utilità testo
-  // ---------------------------------------------------------------------------
-
-  // Elementi da togliere prima di leggere il testo: nascosti per gli screen
-  // reader, feedback, icone di correttezza, MathJax già renderizzato.
   const STRIP_SELECTORS = [
     "style",
     ".accesshide",
@@ -37,13 +28,11 @@
   ].join(",");
 
   const BLOCK_TAGS = "p,div,li,tr,h1,h2,h3,h4,h5,h6,pre,blockquote,table,ul,ol";
-
-  /** Testo pulito di un elemento, con a capo tra i blocchi. */
+  
   function textOf(el, { singleLine = false } = {}) {
     if (!el) return "";
     const c = el.cloneNode(true);
-
-    // Formule TeX lasciate da MathJax 2 come <script type="math/tex">.
+.
     c.querySelectorAll('script[type^="math/tex"]').forEach((s) => {
       const display = /mode=display/.test(s.getAttribute("type") || "");
       const tex = s.textContent || "";
@@ -83,18 +72,10 @@
     return !!input && (input.checked || input.hasAttribute("checked"));
   }
 
-  // ---------------------------------------------------------------------------
-  // Estrazione domande
-  // ---------------------------------------------------------------------------
-
-  /**
-   * @returns {{num:string, text:string, state:string, options:string[],
-   *            myAnswer:string, correct:string}[]}
-   */
   function extractQuestions(doc) {
     const out = [];
     doc.querySelectorAll("div.que").forEach((que, idx) => {
-      if (que.classList.contains("description")) return; // blocchi solo testo
+      if (que.classList.contains("description")) return;
 
       const num =
         textOf(que.querySelector(".info .qno"), { singleLine: true }) ||
@@ -107,7 +88,6 @@
 
       const matchTable = que.querySelector("table.answer");
       if (matchTable) {
-        // Abbinamento: ogni riga ha .text e una select.
         let choices = [];
         matchTable.querySelectorAll("tr").forEach((tr) => {
           const stem = textOf(tr.querySelector(".text"), { singleLine: true });
@@ -129,7 +109,6 @@
         });
         if (choices.length) options.push(`Scelte possibili: ${choices.join(" | ")}`);
       } else {
-        // Scelta multipla / vero-falso: righe .r0 / .r1 dentro .answer.
         que.querySelectorAll(".answer .r0, .answer .r1").forEach((row) => {
           const labelEl =
             row.querySelector('[data-region="answer-label"]') ||
@@ -142,7 +121,6 @@
           if (isChecked(input)) mine.push(label);
         });
 
-        // Risposta breve / numerica.
         if (!options.length) {
           que
             .querySelectorAll('.answer input[type="text"], .ablock input[type="text"]')
@@ -160,14 +138,7 @@
     });
     return out;
   }
-
-  // ---------------------------------------------------------------------------
-  // Caricamento pagine (solo GET)
-  // ---------------------------------------------------------------------------
-
-  // Su Firefox il fetch() del content script parte con l'identità
-  // dell'estensione; content.fetch() invece fa la richiesta come la pagina,
-  // con i cookie di sessione di Moodle. Su Chrome/Edge si usa fetch() normale.
+  
   const pageFetch =
     typeof content !== "undefined" && content && typeof content.fetch === "function"
       ? content.fetch.bind(content)
@@ -221,11 +192,9 @@
         try {
           const p = new URL(href, location.href).searchParams.get("page");
           pages.add(p === null ? 0 : +p);
-        } catch (_) { /* ignora */ }
+        } catch (_) { }
       }
     });
-    // Navigazione sequenziale: i pulsanti non sono link e saltare pagine
-    // sposterebbe in avanti il tentativo senza possibilità di tornare indietro.
     const sequential = buttons.length > 0 && !anyLink;
     return { pages: Array.from(pages).sort((a, b) => a - b), sequential };
   }
@@ -252,9 +221,7 @@
         note: sequential ? " (navigazione sequenziale: solo la pagina corrente)" : "",
       };
     }
-
-    // La pagina corrente viene caricata per ultima, così Moodle ricorda
-    // ancora questa pagina come "pagina corrente" del tentativo.
+    
     const order = pages.filter((p) => p !== cur);
     if (pages.includes(cur)) order.push(cur);
 
@@ -288,10 +255,6 @@
       note: failed ? ` (${failed} pagine non caricate)` : "",
     };
   }
-
-  // ---------------------------------------------------------------------------
-  // Prompt
-  // ---------------------------------------------------------------------------
 
   function quizTitle() {
     const h =
@@ -348,10 +311,6 @@
       "\n\n" + body + "\n";
   }
 
-  // ---------------------------------------------------------------------------
-  // Appunti
-  // ---------------------------------------------------------------------------
-
   async function copyText(text, textarea) {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -371,10 +330,6 @@
       return false;
     }
   }
-
-  // ---------------------------------------------------------------------------
-  // Pannello
-  // ---------------------------------------------------------------------------
 
   function buildPanel() {
     const panel = document.createElement("div");
