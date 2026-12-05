@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Moodle Quiz → Prompt AI",
+  "version": "1.0.0",
+  "description": "Raccoglie le domande di un quiz Moodle (revisione o esercitazione) e crea un prompt da incollare in un'AI.",
+  "permissions": ["clipboardWrite"],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "moodle-quiz-prompt@semplici",
+      "strict_min_version": "109.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*/*mod/quiz/review.php*",
+        "*://*/*mod/quiz/attempt.php*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
