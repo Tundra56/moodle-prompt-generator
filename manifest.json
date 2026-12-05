@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "Moodle Quiz → Prompt AI",
+  "name": "moodle-prompt-generator",
   "version": "1.0.0",
-  "description": "Raccoglie le domande di un quiz Moodle (revisione o esercitazione) e crea un prompt da incollare in un'AI.",
+  "description": "Raccoglie le domande da moodle e le trasforma in un prompt da incollare ad un AI.",
   "permissions": ["clipboardWrite"],
   "browser_specific_settings": {
     "gecko": {
-      "id": "moodle-quiz-prompt@semplici",
+      "id": "moodle-prompt-generator@tundra56",
       "strict_min_version": "109.0",
       "data_collection_permissions": {
         "required": ["none"]
