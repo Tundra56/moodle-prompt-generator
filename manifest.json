@@ -4,15 +4,6 @@
   "version": "1.0.2",
   "description": "Raccoglie le domande da moodle e le trasforma in un prompt da incollare ad un AI.",
   "permissions": ["clipboardWrite"],
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "moodle-prompt-generator@tundra56",
-      "strict_min_version": "109.0",
-      "data_collection_permissions": {
-        "required": ["none"]
-      }
-    }
-  },
   "content_scripts": [
     {
       "matches": [
