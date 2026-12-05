@@ -16,7 +16,8 @@
   "content_scripts": [
     {
       "matches": [
-        "*://*/*mod/quiz/review.php*"
+        "*://*/*mod/quiz/review.php*",
+        "*://*/*mod/quiz/attempt.php*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle"
