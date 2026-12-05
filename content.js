@@ -4,9 +4,50 @@
   if (window.__moodleQuizPromptLoaded) return;
   window.__moodleQuizPromptLoaded = true;
 
-  const IS_REVIEW = /\/mod\/quiz\/review\.php/i.test(location.pathname);
-  const IS_ATTEMPT = /\/mod\/quiz\/attempt\.php/i.test(location.pathname);
-  if (!IS_REVIEW && !IS_ATTEMPT) return;
+  function findQuizContext() {
+    const candidates = [window];
+
+    try {
+      if (window.opener && !window.opener.closed) {
+        candidates.push(window.opener);
+      }
+    } catch (_) {}
+
+    try {
+      if (window.parent && window.parent !== window) {
+        candidates.push(window.parent);
+      }
+    } catch (_) {}
+
+    document.querySelectorAll("iframe").forEach((iframe) => {
+      try {
+        if (iframe.contentWindow) candidates.push(iframe.contentWindow);
+      } catch (_) {}
+    });
+
+    for (const win of candidates) {
+      try {
+        const path = win.location.pathname || "";
+        const hasQuestions = !!win.document.querySelector("div.que");
+        if (/\/mod\/quiz\/(review|attempt)\.php/i.test(path) || hasQuestions) {
+          return win;
+        }
+      } catch (_) {}
+    }
+
+    return window;
+  }
+
+  const targetWin = findQuizContext();
+  const targetDoc = targetWin.document;
+  const targetLoc = targetWin.location;
+
+  const IS_REVIEW = /\/mod\/quiz\/review\.php/i.test(targetLoc.pathname || "");
+  const IS_ATTEMPT = /\/mod\/quiz\/attempt\.php/i.test(targetLoc.pathname || "");
+
+  if (!IS_REVIEW && !IS_ATTEMPT && !targetDoc.querySelector("div.que")) {
+    return;
+  }
 
   const STRIP_SELECTORS = [
     "style",
@@ -28,11 +69,11 @@
   ].join(",");
 
   const BLOCK_TAGS = "p,div,li,tr,h1,h2,h3,h4,h5,h6,pre,blockquote,table,ul,ol";
-  
+
   function textOf(el, { singleLine = false } = {}) {
     if (!el) return "";
     const c = el.cloneNode(true);
-.
+
     c.querySelectorAll('script[type^="math/tex"]').forEach((s) => {
       const display = /mode=display/.test(s.getAttribute("type") || "");
       const tex = s.textContent || "";
@@ -49,7 +90,7 @@
     c.querySelectorAll(BLOCK_TAGS).forEach((b) => b.append("\n"));
     c.querySelectorAll("td,th").forEach((b) => b.append(" "));
 
-    let t = (c.textContent || "").replace(/[ \t ​]+/g, " ");
+    let t = (c.textContent || "").replace(/[ \t\u00a0\u200b]+/g, " ");
     if (singleLine) return t.replace(/\s+/g, " ").trim();
     return t
       .split("\n")
@@ -138,10 +179,10 @@
     });
     return out;
   }
-  
+
   const pageFetch =
-    typeof content !== "undefined" && content && typeof content.fetch === "function"
-      ? content.fetch.bind(content)
+    typeof targetWin.fetch === "function"
+      ? targetWin.fetch.bind(targetWin)
       : fetch.bind(window);
 
   async function fetchDoc(url) {
@@ -159,7 +200,7 @@
   }
 
   async function loadReview(setStatus) {
-    const url = new URL(location.href);
+    const url = new URL(targetLoc.href);
     url.hash = "";
     url.searchParams.delete("page");
     url.searchParams.set("showall", "1");
@@ -170,14 +211,14 @@
     } catch (e) {
       console.warn("[Moodle Quiz → Prompt AI] showall fallito:", e);
       return {
-        questions: extractQuestions(document),
+        questions: extractQuestions(targetDoc),
         note: " (solo questa pagina: caricamento completo non riuscito)",
       };
     }
   }
 
   function getAttemptPages() {
-    const buttons = Array.from(document.querySelectorAll(".qnbutton"));
+    const buttons = Array.from(targetDoc.querySelectorAll(".qnbutton"));
     const pages = new Set();
     let anyLink = false;
     buttons.forEach((b) => {
@@ -190,9 +231,9 @@
       }
       if (href) {
         try {
-          const p = new URL(href, location.href).searchParams.get("page");
+          const p = new URL(href, targetLoc.href).searchParams.get("page");
           pages.add(p === null ? 0 : +p);
-        } catch (_) { }
+        } catch (_) {}
       }
     });
     const sequential = buttons.length > 0 && !anyLink;
@@ -200,12 +241,12 @@
   }
 
   function currentAttemptPage() {
-    const p = new URL(location.href).searchParams.get("page");
+    const p = new URL(targetLoc.href).searchParams.get("page");
     return p === null ? 0 : +p;
   }
 
   function attemptPageUrl(n) {
-    const url = new URL(location.href);
+    const url = new URL(targetLoc.href);
     url.hash = "";
     url.searchParams.set("page", String(n));
     return url.toString();
@@ -217,11 +258,11 @@
 
     if (sequential || pages.length <= 1) {
       return {
-        questions: extractQuestions(document),
+        questions: extractQuestions(targetDoc),
         note: sequential ? " (navigazione sequenziale: solo la pagina corrente)" : "",
       };
     }
-    
+
     const order = pages.filter((p) => p !== cur);
     if (pages.includes(cur)) order.push(cur);
 
@@ -235,7 +276,7 @@
         byPage.set(p, extractQuestions(doc));
       } catch (e) {
         console.warn(`[Moodle Quiz → Prompt AI] pagina ${p} non caricata:`, e);
-        if (p === cur) byPage.set(p, extractQuestions(document));
+        if (p === cur) byPage.set(p, extractQuestions(targetDoc));
         else failed++;
       }
     }
@@ -258,9 +299,9 @@
 
   function quizTitle() {
     const h =
-      document.querySelector(".page-header-headings h1") ||
-      document.querySelector("#page-header h1") ||
-      document.querySelector("h1");
+      targetDoc.querySelector(".page-header-headings h1") ||
+      targetDoc.querySelector("#page-header h1") ||
+      targetDoc.querySelector("h1");
     return textOf(h, { singleLine: true });
   }
 
@@ -307,8 +348,15 @@
         })
       )
       .join("\n\n");
-    return intro.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n").trim() +
-      "\n\n" + body + "\n";
+    return (
+      intro
+        .filter((l, i, a) => l !== "" || a[i - 1] !== "")
+        .join("\n")
+        .trim() +
+      "\n\n" +
+      body +
+      "\n"
+    );
   }
 
   async function copyText(text, textarea) {
@@ -332,50 +380,66 @@
   }
 
   function buildPanel() {
-    const panel = document.createElement("div");
+    const hostDoc = targetDoc.body ? targetDoc : document;
+    if (!hostDoc.body || hostDoc.getElementById("mqp-panel")) return;
+
+    const panel = hostDoc.createElement("div");
     panel.id = "mqp-panel";
     panel.style.cssText = [
-      "position:fixed", "right:16px", "bottom:16px", "z-index:2147483647",
-      "width:300px", "background:#fff", "color:#1d2125",
-      "border:1px solid #c8ccd0", "border-radius:8px",
-      "box-shadow:0 4px 16px rgba(0,0,0,.18)", "padding:10px 12px",
+      "position:fixed",
+      "right:16px",
+      "bottom:16px",
+      "z-index:2147483647",
+      "width:300px",
+      "background:#fff",
+      "color:#1d2125",
+      "border:1px solid #c8ccd0",
+      "border-radius:8px",
+      "box-shadow:0 4px 16px rgba(0,0,0,.18)",
+      "padding:10px 12px",
       "font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif",
     ].join(";");
 
-    const head = document.createElement("div");
-    head.style.cssText = "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px";
-    const title = document.createElement("strong");
+    const head = hostDoc.createElement("div");
+    head.style.cssText =
+      "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px";
+    const title = hostDoc.createElement("strong");
     title.textContent = "Quiz → Prompt AI";
-    const toggle = document.createElement("button");
+    const toggle = hostDoc.createElement("button");
     toggle.type = "button";
     toggle.textContent = "–";
     toggle.title = "Riduci";
-    toggle.style.cssText = "border:none;background:none;font-size:16px;cursor:pointer;padding:0 4px;color:#555";
+    toggle.style.cssText =
+      "border:none;background:none;font-size:16px;cursor:pointer;padding:0 4px;color:#555";
     head.append(title, toggle);
 
-    const body = document.createElement("div");
+    const body = hostDoc.createElement("div");
 
-    const btn = document.createElement("button");
+    const btn = hostDoc.createElement("button");
     btn.type = "button";
     btn.textContent = "Raccogli e copia";
     btn.style.cssText =
       "width:100%;padding:7px 10px;border:none;border-radius:6px;background:#0f6cbf;color:#fff;font-weight:600;cursor:pointer";
 
     let includeBox = null;
-    const opts = document.createElement("label");
+    const opts = hostDoc.createElement("label");
     if (IS_REVIEW) {
-      opts.style.cssText = "display:flex;gap:6px;align-items:center;margin-top:8px;cursor:pointer";
-      includeBox = document.createElement("input");
+      opts.style.cssText =
+        "display:flex;gap:6px;align-items:center;margin-top:8px;cursor:pointer";
+      includeBox = hostDoc.createElement("input");
       includeBox.type = "checkbox";
       includeBox.checked = true;
-      opts.append(includeBox, document.createTextNode("Includi mia risposta + soluzione"));
+      opts.append(
+        includeBox,
+        hostDoc.createTextNode("Includi mia risposta + soluzione")
+      );
     }
 
-    const status = document.createElement("div");
+    const status = hostDoc.createElement("div");
     status.style.cssText = "margin-top:8px;min-height:1.4em;color:#444";
     status.textContent = IS_REVIEW ? "Revisione quiz" : "Esercitazione in corso";
 
-    const ta = document.createElement("textarea");
+    const ta = hostDoc.createElement("textarea");
     ta.readOnly = true;
     ta.style.cssText =
       "display:none;width:100%;height:140px;margin-top:8px;box-sizing:border-box;font:12px/1.35 ui-monospace,Consolas,monospace;resize:vertical";
@@ -392,7 +456,9 @@
       toggle.title = hidden ? "Riduci" : "Espandi";
     });
 
-    const setStatus = (s) => { status.textContent = s; };
+    const setStatus = (s) => {
+      status.textContent = s;
+    };
 
     btn.addEventListener("click", async () => {
       btn.disabled = true;
@@ -407,7 +473,10 @@
           setStatus("⚠️ Nessuna domanda trovata in questa pagina.");
           return;
         }
-        const prompt = buildPrompt(questions, includeBox ? includeBox.checked : false);
+        const prompt = buildPrompt(
+          questions,
+          includeBox ? includeBox.checked : false
+        );
         const ok = await copyText(prompt, ta);
         if (ok) {
           setStatus(`✅ ${questions.length} domande copiate${note}`);
@@ -416,7 +485,9 @@
           ta.value = prompt;
           ta.focus();
           ta.select();
-          setStatus(`⚠️ Copia automatica non riuscita: il testo è selezionato, premi Ctrl+C${note}`);
+          setStatus(
+            `⚠️ Copia automatica non riuscita: il testo è selezionato, premi Ctrl+C${note}`
+          );
         }
       } catch (e) {
         console.error("[Moodle Quiz → Prompt AI]", e);
@@ -427,7 +498,7 @@
       }
     });
 
-    document.body.appendChild(panel);
+    hostDoc.body.appendChild(panel);
   }
 
   if (document.body) buildPanel();
