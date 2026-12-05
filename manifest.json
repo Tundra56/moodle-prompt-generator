@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "moodle-prompt-generator",
+  "name": "moodle-prompt-generator (Github: Tundra56)",
   "version": "1.0.0",
   "description": "Raccoglie le domande da moodle e le trasforma in un prompt da incollare ad un AI.",
   "permissions": ["clipboardWrite"],
